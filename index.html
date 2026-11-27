@@ -272,6 +272,15 @@ select:focus,input:focus{border-color:var(--magenta)}
       </div>
     </div>
 
+    <div id="laserInputs" style="display:none">
+      <div class="row">
+        <div><label>Ancho de pieza (cm)</label><input type="text" id="inLaserW" inputmode="decimal" placeholder="Ej: 14"></div>
+        <div><label>Alto de pieza (cm)</label><input type="text" id="inLaserH" inputmode="decimal" placeholder="Ej: 44"></div>
+      </div>
+      <label>Trabajo por pieza ($)</label>
+      <input type="text" id="inLaserTrabajo" inputmode="decimal" placeholder="Ej: 1.50">
+    </div>
+
     <label>Cantidad</label>
     <input type="number" id="inQty" inputmode="numeric" value="1" min="1">
 
@@ -299,6 +308,7 @@ select:focus,input:focus{border-color:var(--magenta)}
     <input type="text" id="inNote" placeholder="Ej: Letrero para fachada, incluye instalación">
 
     <div id="camaInfo"></div>
+    <div id="laserInfo"></div>
 
     <div class="bigprice" id="bigPrice">
       <div class="tag" id="priceTag">Precio</div>
@@ -392,6 +402,7 @@ select:focus,input:focus{border-color:var(--magenta)}
       <option value="m2">Metro cuadrado (m²)</option>
       <option value="unidad">Unidad / paquete</option>
       <option value="cama">Impresión UV cama plana (por plancha)</option>
+      <option value="laser">Corte láser (por plancha)</option>
     </select>
     <div id="camaDimsWrap">
       <div class="row">
@@ -402,6 +413,21 @@ select:focus,input:focus{border-color:var(--magenta)}
       <input type="text" id="mCamaMin" inputmode="decimal" placeholder="Ej: 1.00">
       <label>Precio fijo por pieza ($) — acrílico del cliente, cartulina…</label>
       <input type="text" id="mCamaPieza" inputmode="decimal" placeholder="Ej: 0.70">
+    </div>
+    <div id="laserDimsWrap" style="display:none">
+      <div class="row">
+        <div><label>Ancho plancha (cm)</label><input type="text" id="mLasW" inputmode="decimal" placeholder="Ej: 120"></div>
+        <div><label>Alto plancha (cm)</label><input type="text" id="mLasH" inputmode="decimal" placeholder="Ej: 240"></div>
+      </div>
+      <div class="row">
+        <div><label>Precio plancha ($)</label><input type="text" id="mLasPrecio" inputmode="decimal" placeholder="Ej: 45"></div>
+        <div><label>Desperdicio (%)</label><input type="text" id="mLasDesp" inputmode="decimal" placeholder="Ej: 15"></div>
+      </div>
+      <div class="row">
+        <div><label>Trabajo por pieza ($)</label><input type="text" id="mLasTrab" inputmode="decimal" placeholder="Ej: 1.50"></div>
+        <div><label>Mínimo por pieza ($)</label><input type="text" id="mLasMin" inputmode="decimal" placeholder="Ej: 3"></div>
+      </div>
+      <div class="hint" style="text-align:left">Ganancia mínima 100% (1:1). Si pones menos, se guarda en 100%.</div>
     </div>
     <div class="row">
       <div><label id="mDesignerLabel">Precio diseñador ($)</label><input type="text" id="mDesigner" inputmode="decimal" placeholder="0.00"></div>
@@ -469,6 +495,10 @@ const NEW_MATS_V1=[
   {id:17, name:'Letrero luminoso tubos LED', unit:'m2', designer:90.00, public:140.00, min:0},
 ];
 
+// Corte láser por plancha: costo = parte de la plancha + desperdicio + trabajo; precio = costo × (1 + ganancia%)
+// designer/public guardan la GANANCIA en % (mínimo 100) para este tipo de material.
+const LASER_MAT={id:19, name:'Acrílico 2mm corte láser', unit:'laser', designer:100, public:200,
+  anchoPlancha:120, altoPlancha:240, precioPlancha:45, desperdicio:15, trabajo:1.50, minPieza:3};
 const DEFAULT_MATS=[
   {id:1, name:'Lona 13oz impresa', unit:'m2', designer:7.00, public:12.00, min:0.5},
   {id:15, name:'Lona traslúcida', unit:'m2', designer:12.00, public:22.00, min:0.5},
@@ -486,6 +516,7 @@ const DEFAULT_MATS=[
   {id:12, name:'Volantes A5 full color (millar)', unit:'unidad', designer:35.00, public:55.00, min:0},
   {id:14, name:'Impresión UV cama plana', unit:'cama', designer:20.00, public:30.00, anchoCama:90, altoCama:60, minPieza:1.00, precioPieza:0.70},
   ...NEW_MATS_V1.map(x=>Object.assign({}, x)),
+  LASER_MAT,
 ];
 
 let mats = JSON.parse(localStorage.getItem(LS_MATS)||'null') || DEFAULT_MATS.slice();
@@ -551,6 +582,13 @@ if(!localStorage.getItem(LS_SEED3)){
   });
   localStorage.setItem(LS_MATS, JSON.stringify(mats));
   localStorage.setItem(LS_SEED3,'1');
+}
+// Migración 2026-11-27: tipo de material "Corte láser" con Acrílico 2mm
+const LS_SEED4='cotizador_seed_2026_11_27';
+if(!localStorage.getItem(LS_SEED4)){
+  if(!mats.some(m=>m.name===LASER_MAT.name)) mats.push(Object.assign({}, LASER_MAT, {id:Date.now()}));
+  localStorage.setItem(LS_MATS, JSON.stringify(mats));
+  localStorage.setItem(LS_SEED4,'1');
 }
 let quote = JSON.parse(localStorage.getItem(LS_QUOTE)||'[]');
 let mode = localStorage.getItem(LS_MODE) || 'public';
@@ -649,6 +687,18 @@ function showView(v,btn){
 }
 
 // ================= COTIZAR =================
+function laserCalc(m, wcm, hcm, trabajo){
+  const areaPl=m.anchoPlancha*m.altoPlancha;
+  const parte = areaPl>0 ? (wcm*hcm)/areaPl*m.precioPlancha : 0;
+  const desp = parte*(Number(m.desperdicio)||0)/100;
+  const costo = parte+desp+trabajo;
+  const gD=Math.max(100, Number(m.designer)||0), gP=Math.max(100, Number(m.public)||0);
+  const min=Number(m.minPieza)||0;
+  const pzD=Math.max(costo*(1+gD/100), min), pzP=Math.max(costo*(1+gP/100), min);
+  const fitN=Math.floor(m.anchoPlancha/wcm)*Math.floor(m.altoPlancha/hcm);
+  const fitR=Math.floor(m.anchoPlancha/hcm)*Math.floor(m.altoPlancha/wcm);
+  return {areaPl, parte, desp, costo, gD, gP, min, pzD, pzP, porPlancha:Math.max(fitN,fitR)||0};
+}
 function renderSelect(){
   $('selMat').innerHTML = mats.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');
   onMatChange();
@@ -660,7 +710,10 @@ function onMatChange(){
   if(m.unit!=='cama') $('camaInfo').innerHTML='';
   $('areaInputs').style.display = m.unit==='m2' ? 'block':'none';
   $('camaInputs').style.display = m.unit==='cama' ? 'block':'none';
-  $('extrasWrap').style.display = m.unit==='cama' ? 'none':'block';
+  $('laserInputs').style.display = m.unit==='laser' ? 'block':'none';
+  if(m.unit!=='laser') $('laserInfo').innerHTML='';
+  if(m.unit==='laser') $('inLaserTrabajo').value = Number(m.trabajo||0).toFixed(2);
+  $('extrasWrap').style.display = (m.unit==='cama'||m.unit==='laser') ? 'none':'block';
   $('xInstRow').style.display = m.unit==='m2' ? 'flex':'none';
   renderAddons(m);
   if(m.unit==='cama'){
@@ -699,6 +752,18 @@ function calc(){
     hint+= (w*h)>0
       ? `${(w*h*qty).toFixed(2)} m² × ${fmt(rate+adRate)} por m²${ad.length?` (${ad.map(a=>a.n.toLowerCase()).join(', ')})`:''}${instRate?` + instalación ${fmt(instRate)}/m²`:''}`
       : 'Ingresa ancho y alto en metros';
+  }else if(m.unit==='laser'){
+    const wcm=pf($('inLaserW').value), hcm=pf($('inLaserH').value);
+    if(wcm>0 && hcm>0){
+      const L=laserCalc(m, wcm, hcm, pf($('inLaserTrabajo').value));
+      d=L.pzD*qty; p=L.pzP*qty; total = mode==='designer' ? d : p;
+      const pz = mode==='designer' ? L.pzD : L.pzP;
+      hint = `${qty} × ${fmt(pz)} por pieza`;
+      renderLaserInfo(m, wcm, hcm, qty, L);
+    }else{
+      $('laserInfo').innerHTML='';
+      hint='Ingresa ancho y alto de la pieza en cm';
+    }
   }else if(m.unit==='cama'){
     const wcm=pf($('inCamaW').value), hcm=pf($('inCamaH').value);
     const both=$('inCamaBoth').checked;
@@ -728,7 +793,7 @@ function calc(){
     total=rate*qty; d=m.designer*qty; p=m.public*qty;
     hint = `${qty} × ${fmt(rate)} por unidad`;
   }
-  if(m.unit!=='cama'){
+  if(m.unit!=='cama' && m.unit!=='laser'){
     const ex=fixedExtras(), exSum=ex.reduce((t,x)=>t+x.v,0);
     total+=exSum; d+=exSum; p+=exSum;
     if(exSum) hint+=` + ${ex.map(x=>`${x.n.toLowerCase()} ${fmt(x.v)}`).join(' + ')}`;
@@ -799,6 +864,27 @@ function renderCamaInfo(m, wcm, hcm, qty, both, minCharge, rate){
   </div>`;
 }
 
+// Desglose de corte láser: solo en modo Diseñador; en Público solo se ve el precio
+function renderLaserInfo(m, wcm, hcm, qty, L){
+  if(mode!=='designer'){ $('laserInfo').innerHTML=''; return; }
+  const pct=(wcm*hcm)/L.areaPl*100;
+  const usaMinD=L.costo*(1+L.gD/100)<L.min, usaMinP=L.costo*(1+L.gP/100)<L.min;
+  const planchas = L.porPlancha ? Math.ceil(qty/L.porPlancha) : 0;
+  $('laserInfo').innerHTML=`<div class="camabox">
+    <div class="ctitle">Desglose corte láser</div>
+    <div class="cstep"><span>Plancha ${m.anchoPlancha}×${m.altoPlancha} cm</span><b>${fmt(m.precioPlancha)}</b></div>
+    <div class="cstep"><span>Pieza ${wcm}×${hcm} cm ocupa ${pct.toFixed(2)}%</span><b>${fmt(L.parte)}</b></div>
+    <div class="cstep"><span>Desperdicio ${Number(m.desperdicio)||0}%</span><b>+ ${fmt(L.desp)}</b></div>
+    <div class="cstep"><span>Trabajo por pieza</span><b>+ ${fmt(L.costo-L.parte-L.desp)}</b></div>
+    <div class="cstep final"><span>Costo por pieza</span><b>${fmt(L.costo)}</b></div>
+    <div class="cstep"><span>Diseñador (+${L.gD}%)${usaMinD?' · mínimo':''}</span><b style="color:var(--cyan)">${fmt(L.pzD)}</b></div>
+    <div class="cstep"><span>Público (+${L.gP}%)${usaMinP?' · mínimo':''}</span><b style="color:var(--magenta)">${fmt(L.pzP)}</b></div>
+    ${L.porPlancha
+      ? `<div class="hint" style="text-align:left">Entran ${L.porPlancha} por plancha · ${qty} pieza${qty>1?'s':''} = ${planchas} plancha${planchas>1?'s':''}</div>`
+      : `<div class="cwarn">⚠️ La pieza es más grande que la plancha.</div>`}
+  </div>`;
+}
+
 // ---- Adicionales por m² del material (Roland: blanco, barniz, corte, troquelado…) ----
 function renderAddons(m){
   const list=(m.unit==='m2' && m.addons) ? m.addons : [];
@@ -832,6 +918,7 @@ function addItem(){
   if(r.total<=0){ toast('Ingresa medidas válidas'); return; }
   const m=r.m;
   const isCama = m.unit==='cama';
+  const isLaser = m.unit==='laser';
   const both = isCama && $('inCamaBoth').checked;
   const fijo = isCama && $('inCamaFijo').checked, pzFija = fijo ? pf($('inCamaPieza').value) : 0;
   const isM2 = m.unit==='m2';
@@ -844,7 +931,9 @@ function addItem(){
     ...(instOn?[`instalación ${fmt(instRate)}/m²`]:[]),
     ...extras.map(x=>`${x.n.toLowerCase()} ${fmt(x.v)}`)
   ];
-  let desc = isM2
+  let desc = isLaser
+    ? `${$('inLaserW').value}×${$('inLaserH').value} cm × ${r.qty}`
+    : isM2
     ? `${$('inW').value}×${$('inH').value} m × ${r.qty}`
     : isCama
       ? (fijo
@@ -857,8 +946,9 @@ function addItem(){
   const item = {
     matId:m.id, name:m.name, desc, note, d:r.d, p:r.p,
     unit:m.unit,
-    w: isCama ? $('inCamaW').value : $('inW').value,
-    h: isCama ? $('inCamaH').value : $('inH').value,
+    w: isLaser ? $('inLaserW').value : isCama ? $('inCamaW').value : $('inW').value,
+    h: isLaser ? $('inLaserH').value : isCama ? $('inCamaH').value : $('inH').value,
+    trabajo: isLaser ? pf($('inLaserTrabajo').value) : undefined,
     qty:r.qty, manual:manualPrice,
     addons: addons.length ? addons.map(a=>a.n) : undefined,
     instOn: instOn||undefined, instRate: instOn ? instRate : undefined,
@@ -885,7 +975,10 @@ function editItem(i){
   editItemIdx = i;
   $('selMat').value = it.matId;
   onMatChange();
-  if(it.unit==='cama'){
+  if(it.unit==='laser'){
+    $('inLaserW').value = it.w||''; $('inLaserH').value = it.h||'';
+    if(it.trabajo!=null) $('inLaserTrabajo').value = it.trabajo;
+  }else if(it.unit==='cama'){
     $('inCamaW').value = it.w||''; $('inCamaH').value = it.h||'';
     $('inCamaBoth').checked = !!it.both;
     $('inCamaMin').value = it.minCharge||'';
@@ -1260,11 +1353,11 @@ function renderMats(){
       </div>
       <div class="matbody" onclick="openMatModal(${m.id})">
         <b>${esc(m.name)}</b>
-        <small><span class="badge">${m.unit==='m2'?'por m²':m.unit==='cama'?`cama ${m.anchoCama}×${m.altoCama} cm`:'por unidad'}</span>${m.min?` · mín ${m.min} m²`:''}${m.unit==='cama'&&m.minPieza?` · mín ${fmt(m.minPieza)}/pieza`:''}${m.unit==='cama'&&m.precioPieza?` · fijo ${fmt(m.precioPieza)}/pieza`:''}${m.addons&&m.addons.length?` · + ${m.addons.map(a=>esc(a.n.toLowerCase())).join(', ')}`:''}</small>
+        <small><span class="badge">${m.unit==='m2'?'por m²':m.unit==='cama'?`cama ${m.anchoCama}×${m.altoCama} cm`:m.unit==='laser'?`láser · plancha ${m.anchoPlancha}×${m.altoPlancha} a ${fmt(m.precioPlancha)}`:'por unidad'}</span>${m.min?` · mín ${m.min} m²`:''}${m.unit==='cama'&&m.minPieza?` · mín ${fmt(m.minPieza)}/pieza`:''}${m.unit==='cama'&&m.precioPieza?` · fijo ${fmt(m.precioPieza)}/pieza`:''}${m.addons&&m.addons.length?` · + ${m.addons.map(a=>esc(a.n.toLowerCase())).join(', ')}`:''}</small>
       </div>
       <div class="mp" onclick="openMatModal(${m.id})">
-        <div class="d">${fmt(m.designer)}</div>
-        <div class="p">${fmt(m.public)}</div>
+        <div class="d">${m.unit==='laser'?`+${m.designer}%`:fmt(m.designer)}</div>
+        <div class="p">${m.unit==='laser'?`+${m.public}%`:fmt(m.public)}</div>
         <small style="color:var(--dim)">dis. / púb.</small>
       </div>
     </div>`).join('');
@@ -1290,11 +1383,14 @@ function openMatModal(id){
     $('mCamaW').value=m.anchoCama||''; $('mCamaH').value=m.altoCama||'';
     $('mCamaMin').value=m.minPieza!=null?m.minPieza:'';
     $('mCamaPieza').value=m.precioPieza!=null?m.precioPieza:'';
+    $('mLasW').value=m.anchoPlancha||''; $('mLasH').value=m.altoPlancha||''; $('mLasPrecio').value=m.precioPlancha||'';
+    $('mLasDesp').value=m.desperdicio!=null&&m.unit==='laser'?m.desperdicio:''; $('mLasTrab').value=m.unit==='laser'?(m.trabajo||''):''; $('mLasMin').value=m.unit==='laser'?(m.minPieza||''):'';
   }else{
     $('mName').value=''; $('mUnit').value='m2';
     $('mDesigner').value=''; $('mPublic').value=''; $('mMin').value='';
     $('addonsEdit').innerHTML='';
     $('mCamaW').value=''; $('mCamaH').value=''; $('mCamaMin').value='1.00'; $('mCamaPieza').value='0.70';
+    $('mLasW').value='120'; $('mLasH').value='240'; $('mLasPrecio').value=''; $('mLasDesp').value='15'; $('mLasTrab').value='1.50'; $('mLasMin').value='3';
   }
   onUnitChange();
   $('matModal').classList.add('open');
@@ -1310,8 +1406,10 @@ function onUnitChange(){
   const u=$('mUnit').value;
   $('minWrap').style.display = u==='m2'?'block':'none';
   $('camaDimsWrap').style.display = u==='cama'?'block':'none';
-  $('mDesignerLabel').textContent = u==='cama' ? 'Precio cama completa — diseñador ($)' : 'Precio diseñador ($)';
-  $('mPublicLabel').textContent = u==='cama' ? 'Precio cama completa — público ($)' : 'Precio público ($)';
+  $('laserDimsWrap').style.display = u==='laser'?'block':'none';
+  $('mDesignerLabel').textContent = u==='cama' ? 'Precio cama completa — diseñador ($)' : u==='laser' ? 'Ganancia diseñador (%)' : 'Precio diseñador ($)';
+  $('mPublicLabel').textContent = u==='cama' ? 'Precio cama completa — público ($)' : u==='laser' ? 'Ganancia público (%)' : 'Precio público ($)';
+  if(u==='laser'){ if(!$('mDesigner').value) $('mDesigner').value='100'; if(!$('mPublic').value) $('mPublic').value='200'; }
 }
 
 function saveMat(){
@@ -1320,13 +1418,21 @@ function saveMat(){
   const designer=pf($('mDesigner').value);
   const pub=pf($('mPublic').value);
   if(!name || designer<=0 || pub<=0){ toast('Completa nombre y precios'); return; }
+  if(unit==='laser' && (pf($('mLasW').value)<=0 || pf($('mLasH').value)<=0 || pf($('mLasPrecio').value)<=0)){ toast('Completa medidas y precio de la plancha'); return; }
   if(unit==='cama' && (pf($('mCamaW').value)<=0 || pf($('mCamaH').value)<=0)){ toast('Completa el ancho y alto de la cama'); return; }
   const data={
-    name, unit, designer, public:pub,
+    name, unit,
+    designer: unit==='laser' ? Math.max(100, designer) : designer,
+    public: unit==='laser' ? Math.max(100, pub) : pub,
     min: unit==='m2' ? pf($('mMin').value) : 0,
     anchoCama: unit==='cama' ? pf($('mCamaW').value) : 0,
     altoCama: unit==='cama' ? pf($('mCamaH').value) : 0,
-    minPieza: unit==='cama' ? pf($('mCamaMin').value) : 0,
+    minPieza: unit==='cama' ? pf($('mCamaMin').value) : unit==='laser' ? pf($('mLasMin').value) : 0,
+    anchoPlancha: unit==='laser' ? pf($('mLasW').value) : 0,
+    altoPlancha: unit==='laser' ? pf($('mLasH').value) : 0,
+    precioPlancha: unit==='laser' ? pf($('mLasPrecio').value) : 0,
+    desperdicio: unit==='laser' ? pf($('mLasDesp').value) : 0,
+    trabajo: unit==='laser' ? pf($('mLasTrab').value) : 0,
     precioPieza: unit==='cama' ? pf($('mCamaPieza').value) : 0,
     addons: unit==='m2' ? [...document.querySelectorAll('#addonsEdit .addonedit')]
       .map(r=>({n:r.querySelector('.an').value.trim(), d:pf(r.querySelector('.ad').value), p:pf(r.querySelector('.ap').value)})).filter(a=>a.n) : []
@@ -1358,7 +1464,7 @@ function toast(t){
 }
 
 $('selMat').addEventListener('change',()=>{manualPrice=false; onMatChange();});
-['inW','inH','inQty','inCamaW','inCamaH','inCamaMin','inCamaPieza'].forEach(id=>$(id).addEventListener('input',resetManual));
+['inW','inH','inQty','inCamaW','inCamaH','inCamaMin','inCamaPieza','inLaserW','inLaserH','inLaserTrabajo'].forEach(id=>$(id).addEventListener('input',resetManual));
 $('inCamaBoth').addEventListener('change',resetManual);
 $('xInst').addEventListener('change',resetManual);
 $('xInstRate').addEventListener('input',()=>{ $('xInst').checked=true; resetManual(); });

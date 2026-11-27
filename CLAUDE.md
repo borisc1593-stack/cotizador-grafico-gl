@@ -90,3 +90,16 @@ Migración única con flag `cotizador_seed_2026_10_14`: actualiza precios por no
 - Viniles impresos y PVC impreso/laminado traen el adicional Troquelado +3/+3.
 - Migración única `cotizador_seed_2026_10_31`.
 - `precios.html`: página aparte para que los jefes llenen la lista de precios y la manden por WhatsApp (texto). No toca el cotizador.
+
+## Corte láser (2026-11-27)
+
+Nuevo `unit: 'laser'` (por plancha). Campos del material: `anchoPlancha`, `altoPlancha`, `precioPlancha`, `desperdicio` (%), `trabajo` ($/pieza, editable al cotizar), `minPieza` ($). En este tipo, `designer`/`public` guardan la GANANCIA en % (nunca menos de 100).
+
+```
+parte  = (anchoPza*altoPza)/(anchoPlancha*altoPlancha) * precioPlancha
+costo  = parte * (1 + desperdicio/100) + trabajo
+precio = max(costo * (1 + ganancia/100), minPieza)
+```
+Prueba (120×240 a $45, 15%, $1.50, dis 100%, púb 200%, mín $3): pieza 14×44 → costo $2.61, diseñador $5.21, público $7.82. Entran 40 por plancha.
+
+El desglose y las piezas por plancha (`renderLaserInfo`) solo se muestran en modo Diseñador; en Público solo el precio. Material inicial "Acrílico 2mm corte láser" (migración `cotizador_seed_2026_11_27`). Para más espesores se crean materiales nuevos con "Se cobra por: Corte láser".
