@@ -509,7 +509,7 @@ const DEFAULT_MATS=[
   {id:6, name:'Vinil de corte (rotulación)', unit:'m2', designer:9.00, public:16.00, min:0.25},
   {id:7, name:'PVC / Sintra 3mm impreso', unit:'m2', designer:18.00, public:30.00, min:0.25, addons:[{n:'Troquelado',d:3,p:3}]},
   {id:13, name:'PVC / Sintra 3mm laminado', unit:'m2', designer:21.00, public:34.00, min:0.25, addons:[{n:'Troquelado',d:3,p:3}]},
-  {id:8, name:'Acrílico 3mm (corte láser)', unit:'m2', designer:45.00, public:70.00, min:0.1},
+  {id:8, name:'Acrílico 3mm impreso', unit:'m2', designer:45.00, public:70.00, min:0.1},
   {id:9, name:'MDF 3mm corte láser', unit:'m2', designer:15.00, public:25.00, min:0.1},
   {id:10, name:'Roll-up banner 85x200 (completo)', unit:'unidad', designer:45.00, public:65.00, min:0},
   {id:11, name:'Tarjetas de presentación (millar)', unit:'unidad', designer:18.00, public:30.00, min:0},
@@ -589,6 +589,12 @@ if(!localStorage.getItem(LS_SEED4)){
   if(!mats.some(m=>m.name===LASER_MAT.name)) mats.push(Object.assign({}, LASER_MAT, {id:Date.now()}));
   localStorage.setItem(LS_MATS, JSON.stringify(mats));
   localStorage.setItem(LS_SEED4,'1');
+}
+// Migración 2026-11-27b: el acrílico 3mm por m² es impresión, no corte (el corte va por plancha en tipo láser)
+if(!localStorage.getItem('cotizador_seed_2026_11_27b')){
+  mats.forEach(m=>{ if(m.name==='Acrílico 3mm (corte láser)') m.name='Acrílico 3mm impreso'; });
+  localStorage.setItem(LS_MATS, JSON.stringify(mats));
+  localStorage.setItem('cotizador_seed_2026_11_27b','1');
 }
 let quote = JSON.parse(localStorage.getItem(LS_QUOTE)||'[]');
 let mode = localStorage.getItem(LS_MODE) || 'public';
