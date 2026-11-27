@@ -480,6 +480,28 @@ select:focus,input:focus{border-color:var(--magenta)}
 <div id="printArea"></div>
 
 <script>
+// ===== Auto-actualización =====
+// Cambia APP_VERSION en cada cambio subido. Al volver a abrir la app (o cada 10 min), si en GitHub hay otra versión,
+// recarga sola. Los datos están en localStorage, así que no se pierde nada.
+const APP_VERSION='2026-11-27c';
+async function checkUpdate(){
+  if(location.protocol==='file:') return;
+  try{
+    const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});
+    const t=await r.text();
+    const m=t.match(/const APP_VERSION='([^']+)'/);
+    if(m && m[1]!==APP_VERSION){
+      const busy=[...document.querySelectorAll('input[type=text]')].some(el=>el===document.activeElement);
+      if(!busy){ sessionStorage.setItem('gl_updated','1'); location.reload(); }
+    }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkUpdate(); });
+setInterval(checkUpdate, 10*60*1000);
+window.addEventListener('load',()=>{
+  checkUpdate();
+  if(sessionStorage.getItem('gl_updated')){ sessionStorage.removeItem('gl_updated'); setTimeout(()=>toast('App actualizada ✓'),400); }
+});
 // ================= DATA =================
 const LS_MATS='cotizador_mats_v3', LS_QUOTE='cotizador_quote_v3', LS_MODE='cotizador_mode_v3';
 const LS_HIST='cotizador_hist_v1', LS_IVA='cotizador_iva_v1', LS_CFG='cotizador_cfg_v1', LS_STAFF='cotizador_staff_v1';

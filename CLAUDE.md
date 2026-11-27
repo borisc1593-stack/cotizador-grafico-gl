@@ -103,3 +103,7 @@ precio = max(costo * (1 + ganancia/100), minPieza)
 Prueba (120×240 a $45, 15%, $1.50, dis 100%, púb 200%, mín $3): pieza 14×44 → costo $2.61, diseñador $5.21, público $7.82. Entran 40 por plancha.
 
 El desglose y las piezas por plancha (`renderLaserInfo`) solo se muestran en modo Diseñador; en Público solo el precio. Material inicial "Acrílico 2mm corte láser" (migración `cotizador_seed_2026_11_27`). Para más espesores se crean materiales nuevos con "Se cobra por: Corte láser". El viejo "Acrílico 3mm (corte láser)" por m² se renombró a "Acrílico 3mm impreso" (es impresión, no corte; migración `cotizador_seed_2026_11_27b`).
+
+## Auto-actualización (2026-11-27)
+
+`APP_VERSION` al inicio del `<script>`. **Cambiarlo en cada cambio que se suba** (ej. `'2026-11-27c'` → `'2026-12-01a'`). `checkUpdate()` baja el `index.html` sin caché al abrir/volver a la app y cada 10 min; si la versión es otra, recarga sola (no si el usuario está escribiendo) y muestra "App actualizada ✓". Los datos siguen en localStorage.
